@@ -2,20 +2,56 @@ package mongodb_test
 
 import (
 	"context"
-	"github.com/go-waitfor/waitfor"
-	"github.com/go-waitfor/waitfor-mongodb"
-	"github.com/stretchr/testify/assert"
 	"testing"
-	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/go-waitfor/waitfor-mongodb/v2"
+	"github.com/go-waitfor/waitfor/v2"
 )
 
 func TestUse(t *testing.T) {
-	w := waitfor.New(mongodb.Use())
+	runner, err := waitfor.New(mongodb.Use())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"mongodb", "mongodb+srv"}, runner.Resources().List())
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
+	for _, location := range []string{"mongodb://localhost/db", "mongodb+srv://db.example.org/db"} {
+		resource, err := runner.Resources().Resolve(location)
+		require.NoError(t, err)
+		assert.IsType(t, &mongodb.Mongo{}, resource)
+	}
+}
 
-	err := w.Test(ctx, []string{"mongodb://usr:pass@localhost/my-db"})
+func TestNewNilURL(t *testing.T) {
+	_, err := mongodb.New(nil)
+	assert.ErrorIs(t, err, waitfor.ErrInvalidArgument)
+}
 
-	assert.Error(t, err)
+func TestInvalidConnectionOption(t *testing.T) {
+	runner, err := waitfor.New(mongodb.Use())
+	require.NoError(t, err)
+
+	// The driver rejects this option before trying to connect to a server.
+	location := "mongodb://user:secret@localhost/db?connectTimeoutMS=invalid"
+	results, err := runner.Check(t.Context(), []string{location}, waitfor.WithAttempts(1))
+	require.ErrorIs(t, err, waitfor.ErrWait)
+	assert.NotContains(t, err.Error(), "secret")
+	assert.NotContains(t, err.Error(), "connectTimeoutMS")
+	require.Len(t, results, 1)
+	assert.Equal(t, 1, results[0].Attempts)
+	require.Error(t, results[0].Err)
+	assert.ErrorIs(t, err, results[0].Err)
+}
+
+func TestCanceledWait(t *testing.T) {
+	runner, err := waitfor.New(mongodb.Use())
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	results, err := runner.Check(ctx, []string{"mongodb://localhost/db"})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Len(t, results, 1)
+	assert.Zero(t, results[0].Attempts)
 }

@@ -9,7 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.mongodb.org/mongo-driver/mongo/readpref"
 
-	"github.com/go-waitfor/waitfor"
+	"github.com/go-waitfor/waitfor/v2"
 )
 
 const Scheme = "mongodb"
